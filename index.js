@@ -113,39 +113,29 @@ const {
 } = require('discord.js');
 
 // ===================== НАСТРОЙКИ =====================
-const GUILD_ID = '1562580237601210518'; // сервер Russia Mafia
+const GUILD_ID = '1562580237601210518'; // сервер ПД РКШД
 
 // Что включено на этом сервере. Остальные системы включим, когда для них будут готовы каналы и роли.
 const FEATURES = {
-  roster: true, // «Авторитеты»: список состава по рангам
   tickets: true, // тикеты (жалобы, предложения, вопросы)
   privateRooms: true, // приватные комнаты
   briefing: true, // брифинги
   predSync: false, // сверка выговоров с игрой (пока нет каналов)
-  curatorCalls: true, // вызов в кабинет Отца
+  curatorCalls: true, // вызов в кабинет руководства
+  isb: true, // отдел ISB: команды /role и передача публикаций
 };
 
 // !!! ВПИШИТЕ ID каналов (правый клик по каналу → «Копировать ID»)
-const REQUEST_CHANNEL_ID = '1563657813597618257'; // запросы ролей: канал с кнопкой
-const REVIEW_CHANNEL_ID = '1563745203209244672'; // выдача ролей: сюда приходят заявки
+const REQUEST_CHANNEL_ID = '1570147371713831163'; // запросы ролей: канал с кнопкой
+const REVIEW_CHANNEL_ID = '1570147782466076814'; // выдача ролей: сюда приходят заявки
 
-// Роли рангов 1–10. В заявке можно выбрать ранги 1–8 (9 и 10 выдаются вручную).
-const RANK_ROLES = {
-  1: '1563682939781386330',
-  2: '1563683197148074115',
-  3: '1563683259743867045',
-  4: '1563683324658978817',
-  5: '1563683393911132200',
-  6: '1563684401043480616',
-  7: '1563684401043480616', // !!! совпадает с рангом 6 — проверьте ID роли 7-го ранга
-  8: '1563684587035426986',
-  9: '1563682085749653545',
-  10: '1563279028834533457',
-};
+// Роли рангов 1–8 бот создаёт сам (по названиям ниже, права не выдаёт); 9 и 10 — существующие роли.
+const RANK_NAMES = { 1: 'Рядовой', 2: 'Офицер', 3: 'Старший офицер', 4: 'Сержант', 5: 'Мл.Лейтенант', 6: 'Лейтенант', 7: 'Капитан', 8: 'Майор' };
+const RANK_ROLES = { 1: '', 2: '', 3: '', 4: '', 5: '', 6: '', 7: '', 8: '', 9: '1563682085749653545', 10: '1563279028834533457' };
 const MAX_REQUEST_RANK = 8;
+const ATTENDEE_ROLE_IDS = []; // роли рангов для учёта явки на брифингах (обновляется после создания ролей)
 
 const EMPLOYEE_ROLE_ID = '1563681939087556648'; // роль «Сотрудник» — выдаётся всем
-const FRIEND_ROLE_ID = '1563681608215568435'; // роль «Друг организации»
 const OP_ROLE_ID = '1562580468660965438'; // OP: доверенное лицо, высшая роль (всё доступно, наказания к ней не применяются)
 const STAR_ROLE_ID = '1563682596272218232'; // роль «*» (звезда): администратор, ниже OP — доступ ко всем кнопкам
 // Кто может нажимать кнопки во всех системах: OP, 9 и 10 ранги, «*»
@@ -156,14 +146,16 @@ const NICK_LIMIT = 32; // лимит Discord
 const GAME_NICK_MAX = 20;
 const CALLSIGN_MAX = 6;
 
-// Типы запроса роли
+// Отделы в заявке на роль
+const ACADEMY_LEAD_ROLE_ID = '1571571624136806460'; // лидер Полицейской академии
+const ACADEMY_DEPUTY_ROLE_ID = '1571572892519633066'; // зам. Полицейской академии
 const REQUEST_TYPES = {
-  MAFIA: { name: 'Russia Mafia', emoji: '🔵', color: 0x4da6ff, hint: 'Ник, ранг (1–8) и кличка' },
-  FRIEND: { name: 'Друг организации', emoji: '🟡', color: 0xf1c40f, hint: 'Ник и кто вас пригласил', prefix: 'Friend', roleIds: [EMPLOYEE_ROLE_ID, FRIEND_ROLE_ID] },
+  ACADEMY: { short: 'PA', name: 'Полицейская академия', emoji: '🎓', color: 0x3498db, roleId: '1571569755809259550', pingRoleIds: [ACADEMY_LEAD_ROLE_ID, ACADEMY_DEPUTY_ROLE_ID], hint: 'Вы будете обозначены следящим за составом ПД' },
+  STAFF: { short: 'SSE', name: 'Штатный сотрудник', emoji: '👮', color: 0x57f287, roleId: '1575255937613172756', pingRoleIds: [], hint: 'Вы будете обозначены свободным сотрудником без отдела' },
 };
 
 // Канал приветствий и прощаний (пусто — приветствий нет)
-const WELCOME_CHANNEL_ID = '1563655522467454996'; // проходная: приветствия и прощания
+const WELCOME_CHANNEL_ID = '1570120683000692849'; // проходная: приветствия и прощания
 
 // Роль, которая выдаётся каждому новому участнику при заходе (пусто — не выдавать)
 const NEWCOMER_ROLE_ID = '1563673859310227496'; // роль «Гость»: выдаётся всем новым участникам, снимается при одобрении заявки
@@ -172,11 +164,6 @@ const NEWCOMER_ROLE_ID = '1563673859310227496'; // роль «Гость»: вы
 const EXTRA_RANK_ROLE_ID = EMPLOYEE_ROLE_ID;
 const isRankRoleId = (id) => Object.values(RANK_ROLES).includes(id);
 const hasRankRole = (member) => member.roles.cache.some((r) => isRankRoleId(r.id));
-
-// Список руководителей (пока отключён)
-const ROSTER_CHANNEL_ID = '1563656660071751822'; // авторитеты: состав по рангам
-const ROSTER_INTERVAL_MS = 10 * 60 * 1000; // каждые 10 минут
-const ROSTER_TITLE = 'Авторитеты';
 
 // Кто может нажимать «Выдать роль» / «Отказать» и пользоваться командами модерации
 const MODERATOR_ROLES = BUTTON_ROLES;
@@ -197,7 +184,6 @@ function fitMafiaNick(callsign, nick, rank) {
   const room = Math.max(1, NICK_LIMIT - head.length - tail.length);
   return head + (nick.length > room ? nick.slice(0, room) : nick) + tail;
 }
-const buildFriendNick = (nick) => `Friend | ${nick}`.slice(0, NICK_LIMIT);
 /** Ранг участника по ролям. Если одна роль закреплена за несколькими рангами — берём сохранённый в реестре. */
 function rankFromRoles(member, entry) {
   const have = Object.entries(RANK_ROLES).filter(([, id]) => member.roles.cache.has(id)).map(([r]) => Number(r));
@@ -212,7 +198,7 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.MessageContent], // MessageContent — чтобы бот видел текст сообщений для транскриптов тикетов
   allowedMentions: { parse: [] },
   // Статус бота (флаг — прямо в тексте, бот не может ставить эмодзи в кастомный статус отдельно)
-  presence: { status: 'online', activities: [{ type: ActivityType.Custom, name: 'Custom Status', state: '🇷🇺 Russia Мама! Она такая!' }] },
+  presence: { status: 'online', activities: [{ type: ActivityType.Custom, name: 'Custom Status', state: 'ПД РКШД' }] },
   // Длинные таймауты и повторы запросов — бот переживает кратковременные сбои сети хостинга
   rest: { timeout: 30_000, retries: 5 },
   // Не храним в памяти лишнее (сообщения, реакции, голос, треды и т.п.) — бот ими не пользуется
@@ -297,11 +283,12 @@ function panelPayload() {
     .setDescription(
       'Нажмите кнопку ниже, чтобы запросить роль.\n\n' +
         '**Как это работает:**\n' +
-        '> 1️⃣ Выберите: **Russia Mafia** или **Друг организации**\n' +
-        '> 2️⃣ Заполните форму: для Russia Mafia — ник, ранг (1–8) и кличка; для друга организации — ник и кто вас пригласил\n' +
+        '> 1️⃣ Выберите отдел:\n' +
+        Object.values(REQUEST_TYPES).map((t) => `> ${t.emoji} **${t.name}** — ${t.hint}\n`).join('') +
+        '> 2️⃣ Заполните форму: ник, должность, ID аккаунта и скриншот статистики (ссылка или текст)\n' +
         '> 3️⃣ Дождитесь решения — результат придёт вам в личные сообщения'
     )
-    .setFooter({ text: 'Russia Mafia' });
+    .setFooter({ text: 'ПД РКШД' });
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('role_start').setLabel('Начать запрос роли').setStyle(ButtonStyle.Primary).setEmoji('📝')
@@ -381,6 +368,19 @@ async function registerCommands(guild) {
   }
 }
 
+async function ensureRankRoles(guild) {
+  await guild.roles.fetch().catch(() => null);
+  const saved = (metaStore.data.rankRoles ??= {});
+  for (const [r, name] of Object.entries(RANK_NAMES)) {
+    let role = guild.roles.cache.get(saved[r]) ?? guild.roles.cache.find((x) => x.name === name);
+    if (!role) role = await guild.roles.create({ name, permissions: [], mentionable: false, reason: 'Авто: роль ранга' }).catch((e) => (console.error(`Не создана роль «${name}»:`, e.message), null));
+    if (role) RANK_ROLES[r] = saved[r] = role.id;
+  }
+  metaStore.save();
+  ATTENDEE_ROLE_IDS.length = 0;
+  ATTENDEE_ROLE_IDS.push(...new Set(Object.values(RANK_ROLES).filter(Boolean)));
+}
+
 // ---------- Загрузка списка участников (с защитой от rate limit) ----------
 // Полный список запрашивается у Discord редко: после первой загрузки кэш сам обновляется
 // событиями входа/выхода/смены ролей, поэтому повторные запросы не нужны.
@@ -403,100 +403,6 @@ async function loadMembers(guild) {
     }
   })();
   return membersFetching;
-}
-
-// ---------- Авторитеты: весь состав по рангам (10 → 1) ----------
-/** Блоки «ранг → участники». Ранг участника определяется по ролям (если роль общая у нескольких рангов — по реестру). */
-function rosterBlocks(guild) {
-  const byRank = new Map();
-  for (let r = 10; r >= 1; r--) byRank.set(r, []);
-  for (const m of guild.members.cache.values()) {
-    if (m.user.bot) continue;
-    const r = rankFromRoles(m, getEntry(m.id));
-    if (r && byRank.has(r)) byRank.get(r).push(m);
-  }
-  const blocks = [];
-  for (const [rank, members] of byRank) {
-    members.sort((a, b) => a.displayName.localeCompare(b.displayName, 'ru'));
-    blocks.push({
-      title: `${rank} ранг`,
-      count: members.length,
-      lines: members.length ? members.map((m) => { const e = getEntry(m.id); return `<@${m.id}> — \`${e?.nick || m.displayName}\`` + (e?.callsign ? ` — кличка **${e.callsign}**` : ''); }) : ['*На данном ранге никого нет.*'],
-    });
-  }
-  return blocks;
-}
-
-/** Режет блоки на страницы, чтобы каждая влезала в описание embed (лимит Discord 4096 символов). */
-function rosterPages(guild) {
-  const LIMIT = 3800;
-  const pages = [];
-  let cur = '';
-  const flush = () => { if (cur) pages.push(cur); cur = ''; };
-  for (const b of rosterBlocks(guild)) {
-    const head = `### ${b.title}${b.count ? ` — ${b.count}` : ''}`;
-    if (cur && cur.length + head.length + b.lines[0].length + 4 > LIMIT) flush();
-    cur += (cur ? '\n\n' : '') + head;
-    for (const line of b.lines) {
-      if (cur.length + line.length + 1 > LIMIT) {
-        flush();
-        cur = `### ${b.title} (продолжение)`;
-      }
-      cur += '\n' + line;
-    }
-  }
-  flush();
-  return pages;
-}
-
-let rosterRunning = false;
-let rosterLastKey = '';
-let rosterLastAt = 0;
-async function updateRoster() {
-  if (!FEATURES.roster || !ROSTER_CHANNEL_ID) return;
-  if (rosterRunning) return;
-  rosterRunning = true;
-  try {
-    const guild = client.guilds.cache.get(GUILD_ID);
-    if (!guild) return;
-    const channel = await client.channels.fetch(ROSTER_CHANNEL_ID).catch(() => null);
-    if (!channel) return console.error('Канал «Авторитеты» не найден!');
-
-    await loadMembers(guild);
-
-    const pages = rosterPages(guild);
-    const key = pages.join('\u0000');
-    // Ничего не изменилось — не трогаем Discord (раз в час всё равно проверяем, что сообщения на месте)
-    if (key === rosterLastKey && Date.now() - rosterLastAt < 60 * 60 * 1000) return;
-
-    const embeds = pages.map((text, k) => {
-      const e = new EmbedBuilder()
-        .setColor(COLORS.main)
-        .setTitle(pages.length > 1 ? `${ROSTER_TITLE} (${k + 1}/${pages.length})` : ROSTER_TITLE)
-        .setDescription(text);
-      if (k === pages.length - 1) e.setFooter({ text: 'Список обновляется автоматически' }).setTimestamp();
-      return e;
-    });
-
-    // Наши прежние сообщения списка — по порядку; лишние удаляем, недостающие добавляем
-    const messages = await withRetry(() => channel.messages.fetch({ limit: 50 }));
-    const mine = [...messages.values()]
-      .filter((m) => m.author.id === client.user.id && m.embeds[0]?.title?.startsWith(ROSTER_TITLE))
-      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
-    for (let k = 0; k < embeds.length; k++) {
-      const payload = { embeds: [embeds[k]], allowedMentions: { parse: [] } };
-      if (mine[k]) await withRetry(() => mine[k].edit(payload));
-      else await withRetry(() => channel.send(payload));
-    }
-    for (const extra of mine.slice(embeds.length)) await extra.delete().catch(() => {});
-
-    rosterLastKey = key;
-    rosterLastAt = Date.now();
-  } catch (err) {
-    console.error('Не удалось обновить «Авторитеты»:', isNetworkError(err) ? 'нет связи с Discord' : err.message);
-  } finally {
-    rosterRunning = false;
-  }
 }
 
 /** Ник игрока в Discord (серверный ник, иначе имя), одной строкой. Для не найденных на сервере — игровой ник из реестра. */
@@ -522,14 +428,12 @@ const SYNC_INTERVAL_MS = 10 * 60 * 1000;
 /** Тип участника по ролям: MAFIA (есть роль ранга), FRIEND (друг организации) или null. */
 function memberKind(member) {
   if (hasRankRole(member)) return 'MAFIA';
-  if (member.roles.cache.has(FRIEND_ROLE_ID)) return 'FRIEND';
   return null;
 }
 const nickPrefix = memberKind; // старое имя: «есть ли у участника статус, по которому строится ник»
 
 // Ник уже «по форме»: «Кличка | Ник [ранг]» или «Friend | Ник»
 const MAFIA_NICK_RE = /^(.{1,6}?)\s*\|\s*(.+?)\s*\[(\d{1,2})\]\s*$/;
-const FRIEND_NICK_RE = /^Friend\s*\|\s*(.+)$/i;
 
 /** Если игрока нет в реестре, но его ник на сервере уже по форме — записываем ник, кличку и ранг в реестр. */
 function adoptFromNick(member) {
@@ -538,11 +442,6 @@ function adoptFromNick(member) {
     const m = member.nickname.match(MAFIA_NICK_RE);
     if (m) {
       saveNick(member.id, m[2].trim().slice(0, 40), m[1].trim(), Number(m[3]));
-      return true;
-    }
-    const f = member.nickname.match(FRIEND_NICK_RE);
-    if (f) {
-      saveNick(member.id, f[1].trim().slice(0, 40), '', null);
       return true;
     }
     return false;
@@ -577,14 +476,11 @@ async function syncMemberNick(member) {
 
   const kind = memberKind(member);
   if (!kind) return 'no-dept'; // нет роли ранга и «Друга организации» — ник не трогаем
-  let target;
-  if (kind === 'FRIEND') {
-    target = buildFriendNick(entry.nick);
-  } else {
-    const rank = rankFromRoles(member, entry);
-    if (!entry.callsign || !rank) return 'no-nick'; // для ника нужна кличка
-    target = fitMafiaNick(entry.callsign, entry.nick, rank);
-  }
+  const dept = Object.values(REQUEST_TYPES).find((t) => member.roles.cache.has(t.roleId));
+  const prefix = dept?.short ?? entry.callsign;
+  const rank = rankFromRoles(member, entry);
+  if (!prefix || !rank) return 'no-nick'; // ник «Отдел | Ник [ранг]» нужен отдел и ранг
+  const target = fitMafiaNick(prefix, entry.nick, rank);
   if (member.nickname === target) return 'ok';
   if (!member.manageable) return 'forbidden';
   try {
@@ -632,15 +528,15 @@ client.once('clientReady', async () => {
   }
   const mainGuild = client.guilds.cache.get(GUILD_ID);
   if (mainGuild) await registerCommands(mainGuild);
+  if (mainGuild) await ensureRankRoles(mainGuild);
   if (mainGuild) await loadMembers(mainGuild); // один раз загружаем участников, дальше всё берётся из кэша
-  if (FEATURES.roster) setInterval(updateRoster, ROSTER_INTERVAL_MS);
   setInterval(syncAllNicks, SYNC_INTERVAL_MS);
   setInterval(modTick, 30_000);
   setInterval(() => { const n = Date.now(); for (const [k, v] of pendingDeny) if (v.until < n) pendingDeny.delete(k); }, 10 * 60 * 1000).unref?.();
   pruneModCases();
   const logFails = (label, results) => results.forEach((r) => r.status === 'rejected' && console.error(`Ошибка при старте (${label}):`, isNetworkError(r.reason) ? 'нет связи с Discord' : r.reason?.message ?? r.reason));
-  logFails('панели', await Promise.allSettled([ensurePanel(), FEATURES.tickets && ensureTicketPanel(), FEATURES.roster && updateRoster()]));
-  logFails('проверки', await Promise.allSettled([syncAllNicks(), modTick(), FEATURES.tickets && cleanupTickets(), FEATURES.privateRooms && privateRooms.init(), FEATURES.briefing && briefing.init(), FEATURES.predSync && predSync.init(), FEATURES.curatorCalls && curatorCalls.init()]));
+  logFails('панели', await Promise.allSettled([ensurePanel(), FEATURES.tickets && ensureTicketPanel()]));
+  logFails('проверки', await Promise.allSettled([syncAllNicks(), modTick(), FEATURES.tickets && cleanupTickets(), FEATURES.privateRooms && privateRooms.init(), FEATURES.briefing && briefing.init(), FEATURES.predSync && predSync.init(), FEATURES.curatorCalls && curatorCalls.init(), FEATURES.isb && isb.init()]));
 });
 
 client.on('guildCreate', async (guild) => {
@@ -692,16 +588,8 @@ client.on('guildMemberAdd', async (member) => {
   await sendWelcomeChannel(member.guild, { embeds: [embed], mentionUser: member.id, content: `<@${member.id}>` });
 });
 
-const ROSTER_ROLE_IDS = new Set(Object.values(RANK_ROLES));
-let rosterTimer = null;
-const scheduleRoster = () => {
-  clearTimeout(rosterTimer);
-  rosterTimer = setTimeout(() => updateRoster(), 5000); // склеиваем несколько смен ролей подряд
-};
-
 client.on('guildMemberUpdate', async (oldM, newM) => {
   if (newM.guild.id !== GUILD_ID || newM.user.bot) return;
-  if ([...ROSTER_ROLE_IDS].some((id) => oldM.roles.cache.has(id) !== newM.roles.cache.has(id))) scheduleRoster();
   adoptFromNick(newM);
   await syncExtraRole(newM);
   if (!getEntry(newM.id)) return;
@@ -713,9 +601,7 @@ client.on('guildMemberUpdate', async (oldM, newM) => {
 });
 
 client.on('guildMemberRemove', async (member) => {
-  if (member.guild.id === GUILD_ID && member.roles?.cache && hasRankRole(member)) scheduleRoster(); // ушёл участник с рангом — обновляем «Авторитеты»
   if (member.guild.id !== GUILD_ID || member.user?.bot) return;
-  if ([...ROSTER_ROLE_IDS].some((id) => member.roles?.cache?.has(id))) scheduleRoster();
 
   const gameNick = getEntry(member.id)?.nick;
   const embed = new EmbedBuilder()
@@ -745,7 +631,10 @@ client.on('interactionCreate', async (i) => {
       return;
     }
 
-    // Вызовы в кабинет Отца
+    // Отдел ISB
+    if (FEATURES.isb && isb.owns(i)) return await isb.handle(i);
+
+    // Вызовы в кабинет руководства
     if (curatorCalls.owns(i)) return await curatorCalls.handle(i);
 
     // Брифинги (кнопки и формы с префиксом br_)
@@ -820,7 +709,7 @@ client.on('interactionCreate', async (i) => {
         `\n🏷️ Ник на сервере: ${statusText}.`;
       if (!entry.callsign) text += '\n⚠️ Кличка не указана — пока её нет, ник «Кличка | Ник [ранг]» поставить нельзя. Добавьте: `/addrest` с полем «кличка».';
       await i.editReply({ content: text, allowedMentions: { parse: [] } });
-      return await updateRoster();
+      return;
     }
 
     // /restrlist (только администраторы)
@@ -1004,7 +893,7 @@ client.on('interactionCreate', async (i) => {
       if (unknown.length) embed.addFields({ name: '❓ Не найдены среди тех, кого нет в реестре', value: unknown.join(', ').slice(0, 1000) });
       embed.setFooter({ text: 'Повторите /syncnicks, чтобы увидеть, кто ещё остался' });
       await i.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
-      return await updateRoster();
+      return;
     }
 
     // Кнопка «Заполнить ники» (только администраторы)
@@ -1085,7 +974,7 @@ client.on('interactionCreate', async (i) => {
       if (unknown.length) embed.addFields({ name: '❓ Не найдены в реестре', value: unknown.join(', ').slice(0, 1000) });
       embed.setFooter({ text: 'Повторите /syncnicks, чтобы увидеть, кто ещё остался' });
       await i.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
-      return await updateRoster();
+      return;
     }
 
     // /fastroll (только администраторы)
@@ -1154,7 +1043,7 @@ client.on('interactionCreate', async (i) => {
         .setFooter({ text: `Выполнил: ${i.user.tag}` })
         .setTimestamp();
       await i.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
-      return await updateRoster();
+      return;
     }
 
     // /clearroll (только администраторы)
@@ -1195,7 +1084,7 @@ client.on('interactionCreate', async (i) => {
         flags: MessageFlags.Ephemeral,
         allowedMentions: { parse: [] },
       });
-      return await updateRoster(); // если сняли роль руководителя — список сразу обновится
+      return;
     }
 
     // Кнопка «Начать запрос роли»
@@ -1244,14 +1133,14 @@ function unknownDepartment(i, raw) {
   return i.reply(ephemeral('❌ Эта форма заявки устарела. Нажмите «Начать запрос роли» заново.'));
 }
 
-// ---------- Шаг 1: выбор — Russia Mafia или Друг организации ----------
+// ---------- Шаг 1: выбор отдела ----------
 async function showDepartmentSelect(i) {
   const select = new StringSelectMenuBuilder()
     .setCustomId('role_dept')
-    .setPlaceholder('Выберите, кто вы')
+    .setPlaceholder('Выберите отдел')
     .addOptions(Object.entries(REQUEST_TYPES).map(([key, t]) => ({ label: t.name, value: key, emoji: t.emoji, description: t.hint })));
   await i.reply({
-    content: '**Выберите, кем вы являетесь:**',
+    content: '**Выберите отдел:**',
     components: [new ActionRowBuilder().addComponents(select)],
     flags: MessageFlags.Ephemeral,
   });
@@ -1261,56 +1150,23 @@ async function showDepartmentSelect(i) {
 async function showRequestModal(i) {
   const type = resolveRoleRequestType(i.values[0]);
   if (!type) return unknownDepartment(i, i.values[0]);
-  const modal = new ModalBuilder().setCustomId(`role_modal:${type}`).setTitle(`Запрос: ${REQUEST_TYPES[type].name}`);
-
-  const nick = new TextInputBuilder()
-    .setCustomId('nick')
-    .setLabel(`Никнейм (до ${GAME_NICK_MAX} символов)`)
-    .setPlaceholder('Itachi_Takatsuki')
-    .setStyle(TextInputStyle.Short)
-    .setMinLength(1)
-    .setMaxLength(GAME_NICK_MAX)
-    .setRequired(true);
-
-  if (type === 'FRIEND') {
-    const who = new TextInputBuilder()
-      .setCustomId('who')
-      .setLabel('Кем вы являетесь / кто вас пригласил?')
-      .setPlaceholder('Например: друг Itachi_Takatsuki, он меня пригласил')
-      .setStyle(TextInputStyle.Paragraph)
-      .setMinLength(2)
-      .setMaxLength(500)
-      .setRequired(true);
-    modal.addComponents(new ActionRowBuilder().addComponents(nick), new ActionRowBuilder().addComponents(who));
-    return await i.showModal(modal);
-  }
-
-  const rank = new TextInputBuilder()
-    .setCustomId('rank')
-    .setLabel(`Ранг (цифра от 1 до ${MAX_REQUEST_RANK})`)
-    .setPlaceholder('5')
-    .setStyle(TextInputStyle.Short)
-    .setMinLength(1)
-    .setMaxLength(1)
-    .setRequired(true);
-  const callsign = new TextInputBuilder()
-    .setCustomId('callsign')
-    .setLabel(`Кличка (до ${CALLSIGN_MAX} символов)`)
-    .setPlaceholder('Гром')
-    .setStyle(TextInputStyle.Short)
-    .setMinLength(1)
-    .setMaxLength(CALLSIGN_MAX)
-    .setRequired(true);
+  const modal = new ModalBuilder().setCustomId(`role_modal:${type}`).setTitle(`Запрос: ${REQUEST_TYPES[type].name}`.slice(0, 45));
+  const field = (id, label, placeholder, max, style = TextInputStyle.Short) =>
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder().setCustomId(id).setLabel(label).setPlaceholder(placeholder).setStyle(style).setMinLength(1).setMaxLength(max).setRequired(true)
+    );
   modal.addComponents(
-    new ActionRowBuilder().addComponents(nick),
-    new ActionRowBuilder().addComponents(rank),
-    new ActionRowBuilder().addComponents(callsign)
+    field('nick', 'Nick_Name', 'Itachi_Takatsuki', GAME_NICK_MAX),
+    field('position', `Ранг (цифра от 1 до ${MAX_REQUEST_RANK})`, '3', 1),
+    field('accid', 'ID аккаунта', '12345', 20),
+    field('stats', 'Скриншот статистики (ссылка или текст)', 'https://imgur.com/...', 500, TextInputStyle.Paragraph)
   );
   await i.showModal(modal);
 }
 
 // ---------- Шаг 3: приём заявки ----------
-async function sendRequestToReview(i, embed, approveId) {
+async function sendRequestToReview(i, embed, approveId, type) {
+  const pingRoles = [...new Set([...MODERATOR_ROLES, ...(REQUEST_TYPES[type]?.pingRoleIds ?? [])])];
   const reviewChannel = REVIEW_CHANNEL_ID ? await withRetry(() => client.channels.fetch(REVIEW_CHANNEL_ID), { tries: 3 }).catch(() => null) : null;
   if (!reviewChannel) {
     await i.editReply('❌ Канал заявок недоступен. Сообщите администрации.');
@@ -1318,13 +1174,13 @@ async function sendRequestToReview(i, embed, approveId) {
   }
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(approveId).setLabel('Выдать роль').setStyle(ButtonStyle.Success).setEmoji('✅'),
-    new ButtonBuilder().setCustomId(`deny:${i.user.id}`).setLabel('Отказать').setStyle(ButtonStyle.Danger).setEmoji('❌')
+    new ButtonBuilder().setCustomId(`deny:${i.user.id}:${type}`).setLabel('Отказать').setStyle(ButtonStyle.Danger).setEmoji('❌')
   );
   await reviewChannel.send({
-    content: `🔔 Новая заявка на роль! ${MODERATOR_ROLES.map((id) => `<@&${id}>`).join(' ')}`,
+    content: `🔔 Новая заявка на роль! ${pingRoles.map((id) => `<@&${id}>`).join(' ')}`,
     embeds: [embed],
     components: [row],
-    allowedMentions: { roles: MODERATOR_ROLES },
+    allowedMentions: { roles: pingRoles },
   });
   await i.editReply({
     embeds: [
@@ -1340,64 +1196,30 @@ async function sendRequestToReview(i, embed, approveId) {
 async function handleRequestSubmit(i) {
   const type = resolveRoleRequestType(i.customId.split(':')[1]);
   if (!type) return unknownDepartment(i, i.customId);
-  const nick = i.fields.getTextInputValue('nick').trim();
-  if (!nick) return i.reply(ephemeral('❌ Никнейм не может быть пустым.'));
-  if (nick.length > GAME_NICK_MAX) return i.reply(ephemeral(`❌ Никнейм слишком длинный (максимум ${GAME_NICK_MAX} символов).`));
-
-  // ---- Друг организации: ник + «кем являетесь / кто пригласил» ----
-  if (type === 'FRIEND') {
-    const who = i.fields.getTextInputValue('who').trim();
-    if (!who) return i.reply(ephemeral('❌ Напишите, кем вы являетесь или кто вас пригласил.'));
-    await i.deferReply({ flags: MessageFlags.Ephemeral });
-    const t = REQUEST_TYPES.FRIEND;
-    const embed = new EmbedBuilder()
-      .setColor(t.color)
-      .setTitle(buildFriendNick(nick))
-      .setThumbnail(i.user.displayAvatarURL())
-      .addFields(
-        { name: `${t.emoji} Статус`, value: t.name, inline: true },
-        { name: '🎮 Ник', value: nick, inline: true },
-        { name: '👤 Заявитель', value: `<@${i.user.id}>`, inline: true },
-        { name: '❓ Кем является / кто пригласил', value: who.slice(0, 1024) },
-        { name: '🎖️ Роли к выдаче', value: t.roleIds.map((id) => `<@&${id}>`).join('\n') }
-      )
-      .setFooter({ text: 'Статус: ожидает рассмотрения' })
-      .setTimestamp();
-    await sendRequestToReview(i, embed, `approve:${i.user.id}:FRIEND:0`);
-    return;
-  }
-
-  // ---- Russia Mafia: ник + ранг + кличка ----
-  const rank = i.fields.getTextInputValue('rank').trim();
-  const callsign = i.fields.getTextInputValue('callsign').trim();
-  if (!new RegExp(`^[1-${MAX_REQUEST_RANK}]$`).test(rank)) {
-    return i.reply(ephemeral(`❌ **Ранг указан неверно!** Нужна ровно одна цифра от 1 до ${MAX_REQUEST_RANK}, без букв и других символов. Попробуйте снова.`));
-  }
-  if (!callsign) return i.reply(ephemeral('❌ Кличка не может быть пустой.'));
-  if (callsign.length > CALLSIGN_MAX) return i.reply(ephemeral(`❌ Кличка слишком длинная (максимум ${CALLSIGN_MAX} символов).`));
-  const preview = buildMafiaNick(callsign, nick, rank);
-  if (preview.length > NICK_LIMIT) {
-    return i.reply(ephemeral(`❌ Итоговый ник «${preview}» — ${preview.length} символов, а лимит Discord ${NICK_LIMIT}. Сократите кличку или ник минимум на ${preview.length - NICK_LIMIT}.`));
-  }
-
+  const get = (id) => i.fields.getTextInputValue(id).trim();
+  const nick = get('nick'), position = get('position'), accid = get('accid'), stats = get('stats');
+  if (!nick || !position || !accid || !stats) return i.reply(ephemeral('❌ Заполните все поля формы.'));
+  if (!new RegExp(`^[1-${MAX_REQUEST_RANK}]$`).test(position)) return i.reply(ephemeral(`❌ **Ранг указан неверно!** Нужна одна цифра от 1 до ${MAX_REQUEST_RANK}.`));
+  if (!RANK_ROLES[position]) return i.reply(ephemeral('❌ Роль этого ранга ещё не создана. Сообщите администрации.'));
+  const preview = fitMafiaNick(REQUEST_TYPES[type].short, nick, position);
   await i.deferReply({ flags: MessageFlags.Ephemeral });
-  const t = REQUEST_TYPES.MAFIA;
-  const rankRoleId = RANK_ROLES[rank];
+  const t = REQUEST_TYPES[type];
   const embed = new EmbedBuilder()
     .setColor(t.color)
     .setTitle(preview)
     .setThumbnail(i.user.displayAvatarURL())
     .addFields(
-      { name: `${t.emoji} Статус`, value: t.name, inline: true },
+      { name: `${t.emoji} Отдел`, value: t.name, inline: true },
       { name: '🎮 Ник', value: nick, inline: true },
-      { name: '🪪 Кличка', value: callsign, inline: true },
-      { name: '🎖️ Ранг', value: rank, inline: true },
+      { name: '🎖️ Ранг', value: position, inline: true },
+      { name: '🆔 ID аккаунта', value: accid, inline: true },
       { name: '👤 Заявитель', value: `<@${i.user.id}>`, inline: true },
-      { name: '🎖️ Роли к выдаче', value: `<@&${EMPLOYEE_ROLE_ID}>\n<@&${rankRoleId}>` }
+      { name: '📊 Статистика', value: stats.slice(0, 1024) },
+      { name: '🎖️ Роли к выдаче', value: `<@&${EMPLOYEE_ROLE_ID}>\n<@&${t.roleId}>\n<@&${RANK_ROLES[position]}>` }
     )
     .setFooter({ text: 'Статус: ожидает рассмотрения' })
     .setTimestamp();
-  await sendRequestToReview(i, embed, `approve:${i.user.id}:MAFIA:${rank}`);
+  await sendRequestToReview(i, embed, `approve:${i.user.id}:${type}:${position}`, type);
 }
 
 // ---------- Вспомогательное ----------
@@ -1417,8 +1239,9 @@ async function sendDM(userId, payload) {
   }
 }
 
-async function guardModerator(i) {
-  if (!canModerate(i.member)) {
+const canProcess = (member, type) => canModerate(member) || (REQUEST_TYPES[type]?.pingRoleIds ?? []).some((id) => member.roles.cache.has(id));
+async function guardModerator(i, type) {
+  if (!canProcess(i.member, type)) {
     await i.reply(ephemeral('❌ У вас нет прав для обработки заявок.'));
     return false;
   }
@@ -1427,7 +1250,7 @@ async function guardModerator(i) {
 
 // ---------- Одобрение ----------
 async function handleApprove(i) {
-  if (!(await guardModerator(i))) return;
+  if (!(await guardModerator(i, i.customId.split(':')[2]))) return;
 
   const msgId = i.message.id;
   if (processing.has(msgId)) {
@@ -1437,8 +1260,7 @@ async function handleApprove(i) {
 
   const [, userId, rawType, rank] = i.customId.split(':');
   const dept = resolveRoleRequestType(rawType);
-  const isFriend = dept === 'FRIEND';
-  if (!dept || (!isFriend && !(Number(rank) >= 1 && Number(rank) <= MAX_REQUEST_RANK && RANK_ROLES[rank]))) {
+  if (!dept || !(Number(rank) >= 1 && Number(rank) <= MAX_REQUEST_RANK && RANK_ROLES[rank])) {
     processing.delete(msgId);
     return unknownDepartment(i, rawType);
   }
@@ -1457,21 +1279,21 @@ async function handleApprove(i) {
       });
     }
 
-    // Убираем прежние роли ранга/друга/новичка, затем выдаём новые
-    const keep = isFriend ? [...REQUEST_TYPES.FRIEND.roleIds] : [EMPLOYEE_ROLE_ID, RANK_ROLES[rank]];
-    const toRemove = [...new Set([NEWCOMER_ROLE_ID, ...Object.values(RANK_ROLES), FRIEND_ROLE_ID].filter(Boolean))].filter(
-      (id) => !keep.includes(id) && member.roles.cache.has(id)
-    );
+    // Выдаём «Сотрудник» + роль отдела; снимаем «Гость» и роль другого отдела
+    const keep = [EMPLOYEE_ROLE_ID, REQUEST_TYPES[dept].roleId, RANK_ROLES[rank]];
+    const otherDepts = Object.values(REQUEST_TYPES).map((t) => t.roleId);
+    const oldRanks = Object.keys(RANK_NAMES).map((r) => RANK_ROLES[r]);
+    const toRemove = [NEWCOMER_ROLE_ID, ...otherDepts, ...oldRanks].filter((id) => id && !keep.includes(id) && member.roles.cache.has(id));
     if (toRemove.length) await member.roles.remove(toRemove, `Смена роли по заявке: ${i.user.tag}`);
     await member.roles.add(keep, `Заявка одобрена: ${i.user.tag}`);
 
     // Игровой ник и кличка из заявки
     const field = (part) => (i.message.embeds[0]?.fields?.find((f) => f.name.includes(part))?.value ?? '').trim();
-    const gameNick = field('Ник');
-    const callsign = isFriend ? '' : field('Кличка');
+    const gameNick = field("Ник");
+    const callsign = REQUEST_TYPES[dept].short;
 
-    // Ник на сервере: «Кличка | Ник [ранг]» или «Friend | Ник»
-    const newNick = isFriend ? buildFriendNick(gameNick) : fitMafiaNick(callsign, gameNick, rank);
+    // Ник на сервере: «Отдел | Ник [ранг]»
+    const newNick = fitMafiaNick(callsign, gameNick, rank);
     let nickOk = true;
     try {
       await member.setNickname(newNick, `Заявка одобрена: ${i.user.tag}`);
@@ -1483,7 +1305,7 @@ async function handleApprove(i) {
     // Запоминаем ник, кличку и ранг в реестре
     if (gameNick) {
       try {
-        saveNick(userId, gameNick, callsign, isFriend ? null : Number(rank));
+        saveNick(userId, gameNick, callsign, Number(rank));
       } catch (err) {
         console.error('Не удалось сохранить игровой ник:', err.message);
       }
@@ -1519,14 +1341,15 @@ function originalButtons(userId, dept, rank) {
   return [
     new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`approve:${userId}:${dept}:${rank}`).setLabel('Выдать роль').setStyle(ButtonStyle.Success).setEmoji('✅'),
-      new ButtonBuilder().setCustomId(`deny:${userId}`).setLabel('Отказать').setStyle(ButtonStyle.Danger).setEmoji('❌')
+      new ButtonBuilder().setCustomId(`deny:${userId}:${dept}`).setLabel('Отказать').setStyle(ButtonStyle.Danger).setEmoji('❌')
     ),
   ];
 }
 
 // ---------- Отказ ----------
 async function handleDenyButton(i) {
-  if (!(await guardModerator(i))) return;
+  const dtype = i.customId.split(':')[2];
+  if (!(await guardModerator(i, dtype))) return;
 
   const msgId = i.message.id;
   if (processing.has(msgId)) {
@@ -1541,7 +1364,7 @@ async function handleDenyButton(i) {
   pendingDeny.set(msgId, { moderatorId: i.user.id, until: Date.now() + 5 * 60 * 1000 });
 
   const userId = i.customId.split(':')[1];
-  const modal = new ModalBuilder().setCustomId(`deny_modal:${userId}`).setTitle('Отказ в заявке');
+  const modal = new ModalBuilder().setCustomId(`deny_modal:${userId}:${dtype ?? ''}`).setTitle('Отказ в заявке');
   const reason = new TextInputBuilder()
     .setCustomId('reason')
     .setLabel('Причина отказа')
@@ -1553,7 +1376,7 @@ async function handleDenyButton(i) {
 }
 
 async function handleDenySubmit(i) {
-  if (!canModerate(i.member)) return i.reply(ephemeral('❌ У вас нет прав для обработки заявок.'));
+  if (!canProcess(i.member, i.customId.split(':')[2])) return i.reply(ephemeral('❌ У вас нет прав для обработки заявок.'));
   if (!i.isFromMessage()) return i.reply(ephemeral('❌ Не удалось определить заявку.'));
 
   const msgId = i.message.id;
@@ -1610,8 +1433,8 @@ async function finishRequest(i, { ok, title, verdict, reason, dmOk, nick }) {
 
 // ===================== ТИКЕТЫ =====================
 const TICKET_PANEL_CHANNEL_ID = '1563661934547439757'; // тикеты: канал с кнопками
-const TICKET_CATEGORY_ID = '1563668635719958629'; // раздел, где создаются тикеты
-const TICKET_LOG_CHANNEL_ID = '1563766746391777411'; // канал логов тикетов (события + транскрипты)
+const TICKET_CATEGORY_ID = '1575247115490426961'; // раздел, где создаются тикеты
+const TICKET_LOG_CHANNEL_ID = '1575247229474574466'; // канал логов тикетов (события + транскрипты)
 const TICKET_STAFF_ROLES = [OP_ROLE_ID, RANK_ROLES[9], RANK_ROLES[10]]; // пингуются и работают с кнопками
 const TICKET_EXTRA_ID = STAR_ROLE_ID; // роль «*» тоже работает с тикетами (не пингуется)
 
@@ -1650,7 +1473,7 @@ function ticketPanelPayload() {
         '> 3️⃣ Бот создаст отдельный тикет, где ваше обращение рассмотрит администрация\n' +
         '> 4️⃣ О закрытии тикета вы получите уведомление в личные сообщения'
     )
-    .setFooter({ text: 'Russia Mafia • Тикеты' });
+    .setFooter({ text: 'ПД РКШД • Тикеты' });
   const row = new ActionRowBuilder().addComponents(
     ...Object.entries(TICKET_TYPES).map(([key, t]) =>
       new ButtonBuilder().setCustomId(`ticket_open:${key}`).setLabel(t.label).setStyle(t.style).setEmoji(t.emoji)
@@ -2601,7 +2424,7 @@ const briefing = require('./briefing')(client, {
   utcOffsetMin: 180, // время брифингов вводится и показывается по МСК (UTC+3)
   ids: {
     setupChannel: '1563746639036948653', // настройка брифинга (панель и кнопки)
-    newsChannel: '1563657379256471643', // новости (объявления, напоминания)
+    newsChannel: '1574875600127131648', // новости (объявления, напоминания)
     absenceChannel: '1563747559753912400', // неявки
     listsChannel: '1563747403700633720', // логи брифинга: кто когда зашёл, списки явки
     briefingVoice: '1563746902988558377', // основной войс брифинга
@@ -2611,7 +2434,7 @@ const briefing = require('./briefing')(client, {
   controllerUserIds: [],
   controllerRoleIds: BUTTON_ROLES, // OP, 9 и 10 ранги, «*»
   // Роли, чья явка учитывается: все ранги 1–10
-  attendeeRoleIds: [...new Set(Object.values(RANK_ROLES))],
+  attendeeRoleIds: ATTENDEE_ROLE_IDS,
   pings: {
     createPred: (userId, modId, reason) => createCase({ type: 'pred', userId, modId, reason, ms: MOD_TYPES.pred.defaultMs }),
     sendDM,
@@ -2642,10 +2465,10 @@ const predSync = require('./predsync')(client, {
 const curatorCalls = require('./curatorcalls')(client, {
   guildId: GUILD_ID,
   ids: {
-    setupChannel: '1563680137298321539', // настройка кабинета Отца
-    officeVoice: '1563679827863543868', // кабинет Отца (войс)
+    setupChannel: '1563680137298321539', // настройка кабинета руководства
+    officeVoice: '1570147944399634523', // кабинет руководства (войс)
     waitingVoice: '1563679791331152012', // ожидание (войс)
-    logChannel: '1563680165928771637', // лог кабинета Отца
+    logChannel: '1563680165928771637', // лог кабинета руководства
   },
   controllerRoleIds: BUTTON_ROLES, // OP, 9 и 10 ранги, «*»
   store: makeStore(path.join(DATA_DIR, 'curator-calls.json'), () => ({})),
@@ -2653,6 +2476,21 @@ const curatorCalls = require('./curatorcalls')(client, {
   colors: COLORS,
 });
 if (FEATURES.curatorCalls) commands.push(...curatorCalls.commands);
+
+// ===================== ОТДЕЛ ISB (секретный) =====================
+const isb = require('./isb')(client, {
+  guildId: GUILD_ID,
+  ids: {
+    forumChannel: '1571570110869803068', // публикации
+    reviewChannel: '1575266553619021925', // сюда передаются публикации с тегом «Передано»
+  },
+  roles: { leader: '1571571775924342945', deputy: '1571572955593576598', member: '1571570366739124255' },
+  adminRoleIds: [OP_ROLE_ID],
+  store: makeStore(path.join(DATA_DIR, 'isb.json'), () => ({})),
+  colors: COLORS,
+  sendDM,
+});
+if (FEATURES.isb) commands.push(...isb.commands);
 
 client.on('error', (err) => console.error('Ошибка клиента:', err));
 process.on('unhandledRejection', (err) => console.error('Необработанная ошибка:', isNetworkError(err) ? 'нет связи с Discord' : err));

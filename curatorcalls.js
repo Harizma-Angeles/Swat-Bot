@@ -20,7 +20,7 @@ module.exports = function createCuratorCalls(client, cfg) {
   const channel = (id) => client.channels.fetch(id);
   const button = (id, label, style) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
   const commands = ['call', 'uncall'].map((name) => new SlashCommandBuilder()
-    .setName(name).setDescription(name === 'call' ? 'Вызвать участника в кабинет Отца' : 'Отменить вызов к Отцу')
+    .setName(name).setDescription(name === 'call' ? 'Вызвать участника в кабинет руководства' : 'Отменить вызов к руководству')
     .addUserOption((o) => o.setName('человек').setDescription('Участник сервера').setRequired(true))
     .addStringOption((o) => o.setName('причина').setDescription('Причина (необязательно)').setMaxLength(500)));
 
@@ -45,7 +45,7 @@ module.exports = function createCuratorCalls(client, cfg) {
   }
   function panelPayload() {
     return {
-      embeds: [new EmbedBuilder().setColor(colors.main).setTitle('Кабинет Отца — управление')
+      embeds: [new EmbedBuilder().setColor(colors.main).setTitle('Кабинет руководства — управление')
         .setDescription('Для управления нужна одна из ролей управления (ОП, 9 и 10 ранги, «*») и присутствие в <#' + ids.officeVoice + '>.\n\n' +
           '**Кик всех** — отключает посетителей от войса кабинета.\n' +
           '**Заглушить всех** — включает серверное заглушение посетителей; повторное нажатие возвращает прежнее состояние.\n' +
@@ -101,7 +101,7 @@ module.exports = function createCuratorCalls(client, cfg) {
     const ch = await channel(ids.setupChannel);
     const text = m.voice.channelId === ids.waitingVoice ? 'зашёл в канал ожидания' : 'находится в голосовом канале <#' + m.voice.channelId + '>';
     const msg = await ch.send({
-      content: '<@' + c.callerId + '>, участник <@' + m.id + '> ' + text + '. Перекинуть его в кабинет Отца?',
+      content: '<@' + c.callerId + '>, участник <@' + m.id + '> ' + text + '. Перекинуть его в кабинет руководства?',
       components: [new ActionRowBuilder().addComponents(
         button('cc_yes:' + m.id + ':' + c.id, 'Да', ButtonStyle.Success),
         button('cc_no:' + m.id + ':' + c.id, 'Нет', ButtonStyle.Secondary))],
@@ -117,7 +117,7 @@ module.exports = function createCuratorCalls(client, cfg) {
       if (!enabled) continue;
       const entry = S.effects[m.id] ??= {};
       if (!(flag in entry)) { entry[flag] = !!m.voice[flag === 'mute' ? 'serverMute' : 'serverDeaf']; save(); }
-      await m.edit({ [flag]: true }, 'Панель кабинета Отца');
+      await m.edit({ [flag]: true }, 'Панель кабинета руководства');
     }
   }
   async function restoreEffects(m, flag) {
@@ -125,7 +125,7 @@ module.exports = function createCuratorCalls(client, cfg) {
     if (!entry || !m.voice.channelId) return;
     for (const key of flag ? [flag] : ['mute', 'deaf']) {
       if (!(key in entry)) continue;
-      if (m.voice.channelId) await m.edit({ [key]: entry[key] }, 'Возврат состояния до панели Отца');
+      if (m.voice.channelId) await m.edit({ [key]: entry[key] }, 'Возврат состояния до панели руководства');
       delete entry[key]; save();
     }
     if (!Object.keys(entry).length) { delete S.effects[m.id]; save(); }
@@ -143,7 +143,7 @@ module.exports = function createCuratorCalls(client, cfg) {
         if (!prev || ['cancelled', 'completed'].includes(prev.status)) return i.editReply('У участника нет открытого вызова.');
         prev.status = 'cancelled'; prev.cancelledAt = Date.now(); save();
         await deletePrompt(prev);
-        const ok = await sendDM(user.id, { content: 'Ваш вызов в кабинет Отца на сервере «' + i.guild.name + '» отменён.\nОтменил: <@' + i.user.id + '>.\nПричина: ' + reason, allowedMentions: { parse: [] } });
+        const ok = await sendDM(user.id, { content: 'Ваш вызов в кабинет руководства на сервере «' + i.guild.name + '» отменён.\nОтменил: <@' + i.user.id + '>.\nПричина: ' + reason, allowedMentions: { parse: [] } });
         await log('Вызов отменён', 'Участник <@' + user.id + '>; отменил <@' + i.user.id + '>.\nПричина: ' + reason + '\nЛС: ' + (ok ? 'доставлено' : 'не доставлено'));
         return i.editReply('Вызов отменён.' + (ok ? ' ЛС отправлено.' : ' Не удалось отправить ЛС.'));
       }
@@ -154,7 +154,7 @@ module.exports = function createCuratorCalls(client, cfg) {
       const c = { id: require('crypto').randomBytes(6).toString('hex'), userId: user.id, callerId: i.user.id, reason, createdAt: Date.now(), deadline: Date.now() + 86400000, status: 'pending' };
       S.calls[user.id] = c; save();
       const ok = await sendDM(user.id, {
-        content: 'Вас вызывают в кабинет Отца на сервере «' + i.guild.name + '».\nВызвал: <@' + i.user.id + '>.\nПричина: ' + reason + '\n\nВ течение 24 часов зайдите в канал ожидания: https://discord.com/channels/' + guildId + '/' + ids.waitingVoice + '\nСрок: <t:' + Math.floor(c.deadline / 1000) + ':F>. За неявку вы можете получить наказание.',
+        content: 'Вас вызывают в кабинет руководства на сервере «' + i.guild.name + '».\nВызвал: <@' + i.user.id + '>.\nПричина: ' + reason + '\n\nВ течение 24 часов зайдите в канал ожидания: https://discord.com/channels/' + guildId + '/' + ids.waitingVoice + '\nСрок: <t:' + Math.floor(c.deadline / 1000) + ':F>. За неявку вы можете получить наказание.',
         allowedMentions: { parse: [] },
       });
       c.dmDelivered = ok; save();
@@ -181,7 +181,7 @@ module.exports = function createCuratorCalls(client, cfg) {
           const m = await i.guild.members.fetch(uid);
           if (!m.voice.channelId) { await i.editReply('Участник уже вышел из войса.'); return; }
           c.admitted = true; save();
-          try { await m.voice.setChannel(ids.officeVoice, 'Вызов к Отцу: ' + i.user.tag); }
+          try { await m.voice.setChannel(ids.officeVoice, 'Вызов к руководству: ' + i.user.tag); }
           catch (e) { c.admitted = false; save(); throw e; }
           c.status = 'completed'; c.completedAt = Date.now(); save();
           await log('Участник перенесён', '<@' + uid + '> перенесён в кабинет. Выполнил <@' + i.user.id + '>; вызвал <@' + c.callerId + '>.');
@@ -220,7 +220,7 @@ module.exports = function createCuratorCalls(client, cfg) {
         }
       }
       const TITLES = { cc_kick: 'Кик всех', cc_mute: S.muted ? 'Заглушить всех' : 'Разглушить всех', cc_deaf: S.deafened ? 'Отключить наушники' : 'Включить наушники', cc_lock: S.locked ? 'Не впускать (вход закрыт)' : 'Впускать (вход открыт)' };
-      await log('Кабинет Отца: ' + (TITLES[action] ?? action), 'Выполнил <@' + i.user.id + '>. Успешно: ' + ok + '.\nВход: ' + (S.locked ? 'закрыт' : 'открыт') + '; микрофоны: ' + (S.muted ? 'заглушены' : 'обычные') + '; наушники: ' + (S.deafened ? 'отключены' : 'обычные') + '.\n' + errors.join('\n'));
+      await log('Кабинет руководства: ' + (TITLES[action] ?? action), 'Выполнил <@' + i.user.id + '>. Успешно: ' + ok + '.\nВход: ' + (S.locked ? 'закрыт' : 'открыт') + '; микрофоны: ' + (S.muted ? 'заглушены' : 'обычные') + '; наушники: ' + (S.deafened ? 'отключены' : 'обычные') + '.\n' + errors.join('\n'));
       await syncPanel();
       await i.editReply('Готово. Успешно: ' + ok + '.' + (errors.length ? ' Ошибок: ' + errors.length + '. Подробности в логе.' : ''));
     } finally { locks.delete('panel'); }
@@ -237,7 +237,7 @@ module.exports = function createCuratorCalls(client, cfg) {
     if (m.voice.channelId !== newS.channelId) return; // Участник уже сменил войс, пока выполнялся запрос Discord.
     if (newS.channelId === ids.officeVoice) {
       if (S.locked && !control(m) && !S.calls[m.id]?.admitted) {
-        await m.voice.disconnect('Кабинет Отца закрыт для входа');
+        await m.voice.disconnect('Кабинет руководства закрыт для входа');
         await log('Вход в кабинет отклонён', 'Участник <@' + m.id + '>: включено «Не впускать».');
         return;
       }
