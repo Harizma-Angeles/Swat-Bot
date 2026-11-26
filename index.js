@@ -113,7 +113,7 @@ const {
 } = require('discord.js');
 
 // ===================== НАСТРОЙКИ =====================
-const GUILD_ID = '1562580237601210518'; // сервер ПД РКШД
+const GUILD_ID = '1562580237601210518'; // сервер МЮ
 
 // Что включено на этом сервере. Остальные системы включим, когда для них будут готовы каналы и роли.
 const FEATURES = {
@@ -198,7 +198,7 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.MessageContent], // MessageContent — чтобы бот видел текст сообщений для транскриптов тикетов
   allowedMentions: { parse: [] },
   // Статус бота (флаг — прямо в тексте, бот не может ставить эмодзи в кастомный статус отдельно)
-  presence: { status: 'online', activities: [{ type: ActivityType.Custom, name: 'Custom Status', state: 'ПД РКШД' }] },
+  presence: { status: 'online', activities: [{ type: ActivityType.Custom, name: 'Custom Status', state: 'Как долго нам еще жить?' }] },
   // Длинные таймауты и повторы запросов — бот переживает кратковременные сбои сети хостинга
   rest: { timeout: 30_000, retries: 5 },
   // Не храним в памяти лишнее (сообщения, реакции, голос, треды и т.п.) — бот ими не пользуется
@@ -288,7 +288,7 @@ function panelPayload() {
         '> 2️⃣ Заполните форму: ник, должность, ID аккаунта и скриншот статистики (ссылка или текст)\n' +
         '> 3️⃣ Дождитесь решения — результат придёт вам в личные сообщения'
     )
-    .setFooter({ text: 'ПД РКШД' });
+    .setFooter({ text: 'МЮ' });
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('role_start').setLabel('Начать запрос роли').setStyle(ButtonStyle.Primary).setEmoji('📝')
@@ -1473,7 +1473,7 @@ function ticketPanelPayload() {
         '> 3️⃣ Бот создаст отдельный тикет, где ваше обращение рассмотрит администрация\n' +
         '> 4️⃣ О закрытии тикета вы получите уведомление в личные сообщения'
     )
-    .setFooter({ text: 'ПД РКШД • Тикеты' });
+    .setFooter({ text: 'МЮ • Тикеты' });
   const row = new ActionRowBuilder().addComponents(
     ...Object.entries(TICKET_TYPES).map(([key, t]) =>
       new ButtonBuilder().setCustomId(`ticket_open:${key}`).setLabel(t.label).setStyle(t.style).setEmoji(t.emoji)

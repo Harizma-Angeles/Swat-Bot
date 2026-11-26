@@ -75,7 +75,7 @@ module.exports = function createIsb(client, cfg) {
         { name: has ? '👤 Назначил' : '👤 Исключил', value: fresh ? `<@${fresh.by}>` : 'Руководство отдела', inline: true },
         ...(fresh?.reason ? [{ name: '📄 Причина', value: fresh.reason }] : [])
       )
-      .setFooter({ text: 'ПД РКШД' }).setTimestamp();
+      .setFooter({ text: 'МЮ' }).setTimestamp();
     await sendDM(n.id, { embeds: [embed] });
   });
 
