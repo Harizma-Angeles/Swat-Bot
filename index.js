@@ -123,6 +123,7 @@ const FEATURES = {
   predSync: false, // сверка выговоров с игрой (пока нет каналов)
   curatorCalls: true, // вызов в кабинет руководства
   isb: true, // отдел ISB: команды /role и передача публикаций
+  deptLists: true, // списки сотрудников отделов ISB и PA (автообновляются)
 };
 
 // !!! ВПИШИТЕ ID каналов (правый клик по каналу → «Копировать ID»)
@@ -536,7 +537,7 @@ client.once('clientReady', async () => {
   pruneModCases();
   const logFails = (label, results) => results.forEach((r) => r.status === 'rejected' && console.error(`Ошибка при старте (${label}):`, isNetworkError(r.reason) ? 'нет связи с Discord' : r.reason?.message ?? r.reason));
   logFails('панели', await Promise.allSettled([ensurePanel(), FEATURES.tickets && ensureTicketPanel()]));
-  logFails('проверки', await Promise.allSettled([syncAllNicks(), modTick(), FEATURES.tickets && cleanupTickets(), FEATURES.privateRooms && privateRooms.init(), FEATURES.briefing && briefing.init(), FEATURES.predSync && predSync.init(), FEATURES.curatorCalls && curatorCalls.init(), FEATURES.isb && isb.init()]));
+  logFails('проверки', await Promise.allSettled([syncAllNicks(), modTick(), FEATURES.tickets && cleanupTickets(), FEATURES.deptLists && deptLists.init(), FEATURES.privateRooms && privateRooms.init(), FEATURES.briefing && briefing.init(), FEATURES.predSync && predSync.init(), FEATURES.curatorCalls && curatorCalls.init(), FEATURES.isb && isb.init()]));
 });
 
 client.on('guildCreate', async (guild) => {
@@ -2491,6 +2492,20 @@ const isb = require('./isb')(client, {
   sendDM,
 });
 if (FEATURES.isb) commands.push(...isb.commands);
+
+// ===================== СПИСКИ СОТРУДНИКОВ ОТДЕЛОВ =====================
+const deptLists = require('./deptlists')(client, {
+  guildId: GUILD_ID,
+  loadMembers,
+  nickOf: (m) => getEntry(m.id)?.nick || m.displayName, // игровой ник из реестра, иначе ник в Discord
+  colors: COLORS,
+  lists: [
+    { key: 'isb', title: 'ISB — состав отдела', channelId: '1575473403056361552', color: 0x2c3e50,
+      leaderRoleId: '1571571775924342945', deputyRoleId: '1571572955593576598', memberRoleId: '1571570366739124255' },
+    { key: 'pa', title: 'Полицейская академия (PA) — состав отдела', channelId: '1575473541472718908', color: 0x3498db,
+      leaderRoleId: ACADEMY_LEAD_ROLE_ID, deputyRoleId: ACADEMY_DEPUTY_ROLE_ID, memberRoleId: '1571569755809259550' },
+  ].filter(() => FEATURES.deptLists),
+});
 
 client.on('error', (err) => console.error('Ошибка клиента:', err));
 process.on('unhandledRejection', (err) => console.error('Необработанная ошибка:', isNetworkError(err) ? 'нет связи с Discord' : err));
